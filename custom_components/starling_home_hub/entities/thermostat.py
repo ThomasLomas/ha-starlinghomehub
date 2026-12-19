@@ -27,6 +27,7 @@ THERMOSTAT_INV_MODE_MAP = {v: k for k, v in THERMOSTAT_MODE_MAP.items()}
 class StarlingHomeHubThermostatEntity(StarlingHomeHubEntity, ClimateEntity):
     """Thermostat class."""
 
+    _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_min_temp = MIN_TEMP
     _attr_max_temp = MAX_TEMP
     _attr_has_entity_name = True
@@ -41,7 +42,6 @@ class StarlingHomeHubThermostatEntity(StarlingHomeHubEntity, ClimateEntity):
         self.device_id = device_id
         self.coordinator = coordinator
         self._attr_unique_id = f"{device_id}-thermostat"
-        self._attr_temperature_unit = UnitOfTemperature.CELSIUS
         self._attr_supported_features = self._get_supported_features()
         self._attr_name = "Thermostat"
 
@@ -69,7 +69,7 @@ class StarlingHomeHubThermostatEntity(StarlingHomeHubEntity, ClimateEntity):
         return device is not None and device.properties["isOnline"]
 
     @property
-    def current_temperature(self) -> float | None:
+    def native_current_temperature(self) -> float | None:
         """Return the current temperature."""
         device = self.get_device()
         if "currentTemperature" not in device.properties:
@@ -78,7 +78,7 @@ class StarlingHomeHubThermostatEntity(StarlingHomeHubEntity, ClimateEntity):
         return device.properties["currentTemperature"]
 
     @property
-    def target_temperature(self) -> float | None:
+    def native_target_temperature(self) -> float | None:
         """Return the temperature currently set to be reached."""
         device = self.get_device()
 
@@ -88,7 +88,7 @@ class StarlingHomeHubThermostatEntity(StarlingHomeHubEntity, ClimateEntity):
         return None
 
     @property
-    def target_temperature_high(self) -> float | None:
+    def native_target_temperature_high(self) -> float | None:
         """Return the upper bound target temperature."""
         if self.hvac_mode != HVACMode.HEAT_COOL:
             return None
@@ -101,7 +101,7 @@ class StarlingHomeHubThermostatEntity(StarlingHomeHubEntity, ClimateEntity):
         return None
 
     @property
-    def target_temperature_low(self) -> float | None:
+    def native_target_temperature_low(self) -> float | None:
         """Return the lower bound target temperature."""
         if self.hvac_mode != HVACMode.HEAT_COOL:
             return None
@@ -112,6 +112,14 @@ class StarlingHomeHubThermostatEntity(StarlingHomeHubEntity, ClimateEntity):
             return device.properties["targetHeatingThresholdTemperature"]
 
         return None
+
+    # Support Home Assistant versions before the native climate API (2026.11).
+    if not hasattr(ClimateEntity, "native_temperature_unit"):
+        _attr_temperature_unit = _attr_native_temperature_unit
+        current_temperature = native_current_temperature
+        target_temperature = native_target_temperature
+        target_temperature_high = native_target_temperature_high
+        target_temperature_low = native_target_temperature_low
 
     @property
     def hvac_mode(self) -> HVACMode:
@@ -200,7 +208,7 @@ class StarlingHomeHubThermostatEntity(StarlingHomeHubEntity, ClimateEntity):
                     if high_temp - low_temp < MIN_TEMP_RANGE:
                         # Ensure there is a minimum gap from the new temp. Pick
                         # the temp that is not changing as the one to move.
-                        if abs(high_temp - self.target_temperature_high) < 0.01:
+                        if abs(high_temp - self.native_target_temperature_high) < 0.01:
                             high_temp = low_temp + MIN_TEMP_RANGE
                         else:
                             low_temp = high_temp - MIN_TEMP_RANGE
